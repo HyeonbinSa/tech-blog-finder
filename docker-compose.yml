@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  opensearch:
+    image: opensearchproject/opensearch:2.11.0
+    container_name: tech-blog-opensearch
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true  # 로컬 실습용 보안 인증 비활성화
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"  # 로컬 메모리 최적화 (512MB)
+    ports:
+      - "9200:9200"
+      - "9600:9600"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+
+volumes:
+  opensearch-data:
