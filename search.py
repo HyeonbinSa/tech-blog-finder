@@ -76,6 +76,50 @@ def hybrid_search(query_text: str, category_filter: str = None, top_k: int = 5):
         print(f"    - Score: {score:.4f}")
         print("-" * 60)
 
+def hybrid_search_api(query_text: str, category_filter: str = None, top_k: int = 5):
+    """
+        FastAPI 서버 연결용 검색 함수 (List[dict] 반환)
+        """
+    query_vector = model.encode(query_text, convert_to_tensor=True).cpu().tolist()
+
+    should_clause = [
+        {"multi_match": {"query": query_text, "fields": ["title^3", "content"], "boost": 1.0}},
+        {"knn": {"vector": {"vector": query_vector, "k": top_k * 2}}}
+    ]
+
+    filter_clause = []
+    if category_filter and category_filter != "전체":
+        filter_clause.append({"term": {"category": category_filter}})
+
+    search_body = {
+        "size": top_k,
+        "query": {
+            "bool": {
+                "should": should_clause,
+                "minimum_should_match": 1,
+                "filter": filter_clause
+            }
+        },
+        "_source": ["id", "title", "category", "url", "date", "source"]
+    }
+
+    response = client.search(index=INDEX_NAME, body=search_body)
+    hits = response["hits"]["hits"]
+
+    results = []
+    for hit in hits:
+        source = hit["_source"]
+        results.append({
+            "id": source.get("id"),
+            "title": source.get("title"),
+            "category": source.get("category"),
+            "url": source.get("url"),
+            "date": source.get("date", ""),
+            "source": source.get("source", ""),
+            "score": round(hit["_score"], 4)
+        })
+
+    return results
 
 if __name__ == "__main__":
     print("=== 🚀 기술 블로그 하이브리드 검색 테스트 ===")
