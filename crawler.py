@@ -124,10 +124,133 @@ def crawl_woowahan_blog(max_pages=2):
     return articles
 
 
+def crawl_naver_d2():
+    """네이버 D2 기술블로그 아티클 수집"""
+    url = "https://d2.naver.com/api/v1/articles?page=0&size=10"
+    articles = []
+
+    print("🚀 [네이버 D2] 기술블로그 API 수집 시작...")
+
+    # 브라우저 요청을 더 완벽하게 모사하는 헤더 보강
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Referer": "https://d2.naver.com/",
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"
+    }
+
+    try:
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code != 200:
+            print(f"❌ 네이버 D2 요청 실패 (Status Code: {response.status_code})")
+            return articles
+
+        # 응답 내용이 HTML로 시작하는지 체크 (봇 차단 페이지 대응)
+        if response.text.strip().startswith("<"):
+            print("⚠️ 네이버 D2 서버가 JSON 대신 HTML 응답을 반환했습니다. (접근 차단)")
+            return articles
+
+        data = response.json()
+        content_list = data.get("content", [])
+
+        for item in content_list:
+            post_id = item.get("id")
+            title = clean_text(item.get("postTitle", ""))
+            post_url = f"https://d2.naver.com/helloworld/{post_id}"
+
+            # HTML 태그가 포함되어 올 수 있으므로 BeautifulSoup으로 텍스트 세척
+            raw_html_content = item.get("postHtml", "") or item.get("postCaption", "")
+            content_text = BeautifulSoup(raw_html_content, "html.parser").get_text()
+            content = clean_text(content_text)[:150] if content_text else title
+
+            # Epoch timestamp -> YYYY-MM-DD
+            pub_time = item.get("postPublishedAt")
+            date_str = ""
+            if pub_time:
+                date_str = datetime.fromtimestamp(pub_time / 1000).strftime("%Y-%m-%d")
+
+            articles.append({
+                "title": title,
+                "content": content,
+                "category": "IT/기술",
+                "url": post_url,
+                "date": date_str,
+                "source": "네이버 D2"
+            })
+    except Exception as e:
+        print(f"⚠️ 네이버 D2 수집 중 에러: {e}")
+
+    return articles
+
+
+def crawl_daangn_blog():
+    """당근 기술 블로그 수집 (파이썬 기본 html.parser 사용)"""
+    url = "https://medium.com/feed/daangn"
+    articles = []
+
+    print("🚀 [당근 Tech] 기술블로그 RSS 수집 시작...")
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+    }
+
+    try:
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code != 200:
+            print(f"❌ 당근 블로그 요청 실패 (Status Code: {response.status_code})")
+            return articles
+
+        # 파이썬 기본 내장 파서인 'html.parser' 사용 (별도 라이브러리 설치 불필요)
+        soup = BeautifulSoup(response.content, "xml")
+        items = soup.find_all("item")
+
+        for item in items:
+            title_tag = item.find("title")
+            link_tag = item.find("link")
+
+            title = clean_text(title_tag.text) if title_tag else ""
+
+            # XML 내부 link 태그 텍스트 가져오기
+            link = clean_text(link_tag.text if link_tag else "")
+            if not link and link_tag:
+                link = clean_text(link_tag.next_sibling) if link_tag.next_sibling else ""
+
+            # 본문 요약 정제
+            raw_html = item.find("description")
+            content_text = BeautifulSoup(raw_html.text, "html.parser").get_text() if raw_html else title
+            content = clean_text(content_text)[:150] if content_text else title
+
+            # 발행일자 파싱
+            pub_date_tag = item.find("pubdate")
+            date_str = parse_date(pub_date_tag.text) if pub_date_tag else ""
+
+            if title:
+                articles.append({
+                    "title": title,
+                    "content": content,
+                    "category": "IT/기술",
+                    "url": link,
+                    "date": date_str,
+                    "source": "당근"
+                })
+
+    except Exception as e:
+        print(f"⚠️ 당근 기술 블로그 수집 중 에러: {e}")
+
+    return articles
+
 if __name__ == "__main__":
-    crawled_data = crawl_woowahan_blog(max_pages=2)
+    woowahan_data = crawl_woowahan_blog(max_pages=2)
+    # naver_data = crawl_naver_d2()
+    daangn_data = crawl_daangn_blog()
+
+    # 두 수집 데이터 통합 및 ID 재정렬
+    all_data = woowahan_data + daangn_data
+    for idx, item in enumerate(all_data, 1):
+        item["id"] = idx
 
     with open("raw_articles.json", "w", encoding="utf-8") as f:
-        json.dump(crawled_data, f, ensure_ascii=False, indent=2)
+        json.dump(all_data, f, ensure_ascii=False, indent=2)
 
-    print(f"\n✅ 수집 완료! 총 {len(crawled_data)}개의 아티클이 [raw_articles.json] 파일로 저장되었습니다.")
+    # print(f"\n✅ 수집 완료! 총 {len(all_data)}개(우아한형제들 {len(woowahan_data)}개 + 네이버 D2 {len(naver_data)}개)의 아티클이 [raw_articles.json]에 저장되었습니다.")
+    print(f"\n✅ 수집 완료! 총 {len(all_data)}개(우아한형제들 {len(woowahan_data)}개 + 당근 {len(daangn_data)}개)의 아티클이 [raw_articles.json]에 저장되었습니다.")
