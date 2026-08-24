@@ -76,6 +76,7 @@ def hybrid_search(query_text: str, category_filter: str = None, top_k: int = 5):
         print(f"    - Score: {score:.4f}")
         print("-" * 60)
 
+
 def hybrid_search_api(query_text: str, category_filter: str = None, top_k: int = 5):
     """
         FastAPI 서버 연결용 검색 함수 (List[dict] 반환)
@@ -110,16 +111,17 @@ def hybrid_search_api(query_text: str, category_filter: str = None, top_k: int =
     for hit in hits:
         source = hit["_source"]
         results.append({
-            "id": source.get("id"),
-            "title": source.get("title"),
-            "category": source.get("category"),
-            "url": source.get("url"),
-            "date": source.get("date", ""),
-            "source": source.get("source", ""),
-            "score": round(hit["_score"], 4)
+            "id": source.get("id", 0),
+            "title": source.get("title") or "제목 없음",
+            "category": source.get("category") or "IT/기술",
+            "url": source.get("url") or "#",
+            "date": source.get("date") if source.get("date") is not None else "",  # None 완전 방어
+            "source": source.get("source") or "기타",
+            "score": round(hit["_score"], 4) if hit.get("_score") else 0.0
         })
 
     return results
+
 
 if __name__ == "__main__":
     print("=== 🚀 기술 블로그 하이브리드 검색 테스트 ===")

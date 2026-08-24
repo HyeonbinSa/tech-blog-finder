@@ -16,7 +16,7 @@ class ArticleResponse(BaseModel):
     title: str
     category: str
     url: str
-    date: str
+    date: Optional[str] = Field(default="", description="발행일자")  # None이 들어와도 에러 없이 "" 처리
     source: str
     score: float = Field(..., description="OpenSearch 하이브리드 연관도 점수")
 
